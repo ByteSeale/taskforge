@@ -1,24 +1,23 @@
 const bcrypt = require('bcryptjs');
 const db = require('./db.js');
 
-function createUser(username, password, role = 'user') {
-  const passwordHash = bcrypt.hashSync(password, 10);
+async function createUser(username, password, role = 'user') {
+  const passwordHash = await bcrypt.hash(password, 10);
 
-  const stmt = db.prepare(
-    'INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)'
+  const result = await db.query(
+    'INSERT INTO users (username, password_hash, role) VALUES ($1, $2, $3) RETURNING id, username, role',
+    [username, passwordHash, role]
   );
-  const result = stmt.run(username, passwordHash, role);
-
-  return { id: result.lastInsertRowid, username, role };
+  return result.rows[0];
 }
 
-function findUserByUsername(username) {
-  const stmt = db.prepare('SELECT * FROM users WHERE username = ?');
-  return stmt.get(username);
+async function findUserByUsername(username) {
+  const result = await db.query('SELECT * FROM users WHERE username = $1', [username]);
+  return result.rows[0];
 }
 
-function verifyPassword(plainPassword, passwordHash) {
-  return bcrypt.compareSync(plainPassword, passwordHash);
+async function verifyPassword(plainPassword, passwordHash) {
+  return bcrypt.compare(plainPassword, passwordHash);
 }
 
 module.exports = { createUser, findUserByUsername, verifyPassword };
