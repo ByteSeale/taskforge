@@ -1,8 +1,8 @@
 const express = require('express');
 const cors = require('cors');
 const { body, validationResult } = require('express-validator');
-const { createUser, findUserByUsername, verifyPassword } = require('./users.js');
-const { generateAccessToken, generateRefreshToken } = require('./tokens.js');
+const { createUser, findUserByUsername, findUserById, verifyPassword } = require('./users.js');
+const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = require('./tokens.js');
 const { requireAuth } = require('./middleware/auth.js');
 const { createProject, getProjectsByOwner, getProjectById } = require('./projects.js');
 const { createTask, getTasksByProject, updateTaskStatus, getTaskById } = require('./tasks.js');
@@ -68,6 +68,31 @@ app.post(
     const refreshToken = generateRefreshToken(user);
 
     res.json({ accessToken, refreshToken });
+  }
+);
+
+app.post(
+  '/auth/refresh',
+  [body('refreshToken').notEmpty().withMessage('Refresh token is required')],
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    let payload;
+    try {
+      payload = verifyRefreshToken(req.body.refreshToken);
+    } catch {
+      return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    }
+
+    const user = await findUserById(payload.id);
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    }
+
+    res.json({ accessToken: generateAccessToken(user) });
   }
 );
 
