@@ -1,4 +1,5 @@
 const express = require('express');
+const cors = require('cors');
 const { body, validationResult } = require('express-validator');
 const { createUser, findUserByUsername, verifyPassword } = require('./users.js');
 const { generateAccessToken, generateRefreshToken } = require('./tokens.js');
@@ -7,6 +8,8 @@ const { createProject, getProjectsByOwner, getProjectById } = require('./project
 const { createTask, getTasksByProject, updateTaskStatus, getTaskById } = require('./tasks.js');
 
 const app = express();
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',');
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 app.get('/', (req, res) => {
