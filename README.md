@@ -1,53 +1,79 @@
-# TaskForge
+# TaskForge API
 
-A REST API for managing projects and tasks, built with Node.js and Express. Features JWT-based authentication, password hashing, and ownership-based access control.
+REST API behind [TaskForge](https://github.com/ByteSeale/taskforge-web), a full-stack project and task manager.
 
-## Features
+**Live demo:** https://taskforge.brittany-m-seale.workers.dev (log in as `demo` / `demo1234`)
+**API base URL:** https://taskforge-api-gmcp.onrender.com
 
-- User signup/login with bcrypt password hashing
-- JWT access tokens (15-minute expiry) and refresh tokens (7-day expiry)
-- Create and list projects (scoped to the logged-in user)
-- Create, list, and update tasks within a project
-- Ownership checks - users can only manage their own projects and tasks
-- Input validation on all routes via express-validator
-- Automated test suite (Jest + Supertest)
+> Hosted on a free tier that sleeps when idle, so the first request after a quiet period can take up to a minute.
 
-## Tech Stack
+## Tech
 
-- Node.js / Express
-- node:sqlite (built-in SQLite, no native build dependencies)
-- bcryptjs for password hashing
-- jsonwebtoken for JWT auth
-- express-validator for input validation
-- Jest + Supertest for testing
+- Node.js and Express 5
+- PostgreSQL (Neon) with the `pg` driver and parameterized queries
+- JWT access tokens (15 minutes) and refresh tokens (7 days)
+- bcrypt password hashing
+- express-validator for input checks
+- CORS restricted to allowed origins
 
-## Setup
+## Endpoints
 
-1. Clone the repo and install dependencies: npm install
-2. Create a .env file in the project root with PORT, JWT_SECRET, and JWT_REFRESH_SECRET.
-   Generate secrets with: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-3. Start the server: node src/server.js
+All `/projects` and `/tasks` routes need an `Authorization: Bearer <accessToken>` header. Every route checks that the logged-in user owns the project or task, and returns `403` otherwise.
 
-## Running Tests
+| Method | Route | Description |
+|---|---|---|
+| `POST` | `/auth/signup` | Create an account |
+| `POST` | `/auth/login` | Log in; returns an access token and a refresh token |
+| `POST` | `/auth/refresh` | Trade a refresh token for a new access token |
+| `GET` | `/projects` | List your projects |
+| `POST` | `/projects` | Create a project |
+| `PATCH` | `/projects/:projectId` | Rename a project |
+| `DELETE` | `/projects/:projectId` | Delete a project and its tasks |
+| `GET` | `/projects/:projectId/tasks` | List a project's tasks |
+| `POST` | `/projects/:projectId/tasks` | Add a task |
+| `PATCH` | `/tasks/:taskId` | Change a task's title, status (`todo`, `in-progress`, `done`) or both |
+| `DELETE` | `/tasks/:taskId` | Delete a task |
 
-npx jest
+Usernames are case-insensitive; passwords are case-sensitive.
 
-## API Endpoints
+## Running it locally
 
-- GET / - Health check, no auth required
-- POST /auth/signup - Create a new user, no auth required
-- POST /auth/login - Log in, returns access and refresh tokens, no auth required
-- POST /projects - Create a project, auth required
-- GET /projects - List your projects, auth required
-- POST /projects/:projectId/tasks - Create a task in a project you own, auth required
-- GET /projects/:projectId/tasks - List tasks in a project, auth required
-- PATCH /tasks/:taskId - Update a task's status (todo, in-progress, done), auth required
+You'll need Node.js 22+ and a Postgres database (a free [Neon](https://neon.tech) project works).
 
-Protected routes require an Authorization header in the format: Bearer [REDACTED]
+```bash
+git clone https://github.com/ByteSeale/taskforge.git
+cd taskforge
+npm install
+```
 
-## Possible Improvements
+Create a `.env` file:
 
-- Delete and archive endpoints for projects and tasks
-- Role-based access (admin vs regular user)
-- Refresh token rotation endpoint
-- Pagination on list endpoints
+```
+PORT=3000
+JWT_SECRET=<long random string>
+JWT_REFRESH_SECRET=<a different long random string>
+DATABASE_URL_POOLED=<your Postgres connection string>
+CORS_ORIGINS=http://localhost:5173
+```
+
+Generate each secret with:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Then start it:
+
+```bash
+npm start
+```
+
+The tables are created automatically on startup.
+
+## Project history
+
+TaskForge started as an Express API on SQLite. It was later migrated to Postgres for deployment, converting all queries to async/await. During that work, two authorization bugs were found and fixed: listing and updating tasks didn't check who owned the project. Those routes now return `403` for other users' data.
+
+## License
+
+[MIT](LICENSE) © 2026 ByteSeale
