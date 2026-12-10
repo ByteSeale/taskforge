@@ -4,17 +4,27 @@ const { body, validationResult } = require('express-validator');
 const { createUser, findUserByUsername, findUserById, verifyPassword } = require('./users.js');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = require('./tokens.js');
 const { requireAuth } = require('./middleware/auth.js');
-const { createProject, getProjectsByOwner, getProjectById } = require('./projects.js');
-const { createTask, getTasksByProject, updateTaskStatus, getTaskById } = require('./tasks.js');
+const {
+  createProject,
+  getProjectsByOwner,
+  getProjectById,
+  renameProject,
+  deleteProject,
+} = require('./projects.js');
+const { createTask, getTasksByProject, getTaskById, updateTask, deleteTask } = require('./tasks.js');
 
 const app = express();
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',');
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
+const VALID_STATUSES = ['todo', 'in-progress', 'done'];
+
 app.get('/', (req, res) => {
   res.json({ message: 'TaskForge API is running' });
 });
+
+// ---------- Auth ----------
 
 app.post(
   '/auth/signup',
@@ -96,6 +106,8 @@ app.post(
   }
 );
 
+// ---------- Projects ----------
+
 app.post('/projects', requireAuth, async (req, res) => {
   const { name } = req.body;
   if (!name) {
@@ -109,6 +121,42 @@ app.get('/projects', requireAuth, async (req, res) => {
   const projects = await getProjectsByOwner(req.user.id);
   res.json(projects);
 });
+
+app.patch('/projects/:projectId', requireAuth, async (req, res) => {
+  const { projectId } = req.params;
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
+  if (!name) {
+    return res.status(400).json({ error: 'Project name is required' });
+  }
+
+  const project = await getProjectById(projectId);
+  if (!project) {
+    return res.status(404).json({ error: 'Project not found' });
+  }
+  if (project.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'You do not own this project' });
+  }
+
+  const updated = await renameProject(projectId, name);
+  res.json(updated);
+});
+
+app.delete('/projects/:projectId', requireAuth, async (req, res) => {
+  const { projectId } = req.params;
+
+  const project = await getProjectById(projectId);
+  if (!project) {
+    return res.status(404).json({ error: 'Project not found' });
+  }
+  if (project.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'You do not own this project' });
+  }
+
+  await deleteProject(projectId);
+  res.status(204).end();
+});
+
+// ---------- Tasks ----------
 
 app.post('/projects/:projectId/tasks', requireAuth, async (req, res) => {
   const { projectId } = req.params;
@@ -146,11 +194,16 @@ app.get('/projects/:projectId/tasks', requireAuth, async (req, res) => {
 
 app.patch('/tasks/:taskId', requireAuth, async (req, res) => {
   const { taskId } = req.params;
-  const { status } = req.body;
+  const { title, status } = req.body;
 
-  const validStatuses = ['todo', 'in-progress', 'done'];
-  if (!validStatuses.includes(status)) {
-    return res.status(400).json({ error: `Status must be one of: ${validStatuses.join(', ')}` });
+  if (title === undefined && status === undefined) {
+    return res.status(400).json({ error: 'Send a title, a status, or both' });
+  }
+  if (status !== undefined && !VALID_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `Status must be one of: ${VALID_STATUSES.join(', ')}` });
+  }
+  if (title !== undefined && (typeof title !== 'string' || !title.trim())) {
+    return res.status(400).json({ error: 'Task title cannot be empty' });
   }
 
   const task = await getTaskById(taskId);
@@ -163,8 +216,25 @@ app.patch('/tasks/:taskId', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'You do not own this task' });
   }
 
-  const updated = await updateTaskStatus(taskId, status);
+  const updated = await updateTask(taskId, { title: title?.trim(), status });
   res.json(updated);
+});
+
+app.delete('/tasks/:taskId', requireAuth, async (req, res) => {
+  const { taskId } = req.params;
+
+  const task = await getTaskById(taskId);
+  if (!task) {
+    return res.status(404).json({ error: 'Task not found' });
+  }
+
+  const project = await getProjectById(task.project_id);
+  if (project.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'You do not own this task' });
+  }
+
+  await deleteTask(taskId);
+  res.status(204).end();
 });
 
 module.exports = app;

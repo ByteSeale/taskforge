@@ -21,4 +21,27 @@ async function getProjectById(id) {
   return result.rows[0];
 }
 
-module.exports = { createProject, getProjectsByOwner, getProjectById };
+async function renameProject(id, name) {
+  const result = await db.query(
+    'UPDATE projects SET name = $1 WHERE id = $2 RETURNING *',
+    [name, id]
+  );
+  return result.rows[0];
+}
+
+async function deleteProject(id) {
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('DELETE FROM tasks WHERE project_id = $1', [id]);
+    await client.query('DELETE FROM projects WHERE id = $1', [id]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { createProject, getProjectsByOwner, getProjectById, renameProject, deleteProject };
